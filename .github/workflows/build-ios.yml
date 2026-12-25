@@ -135,21 +135,33 @@ jobs:
         run: |
           NINJA_BIN=$(which ninja || echo "/opt/homebrew/bin/ninja")
           echo "Using ninja at: $NINJA_BIN"
-          cmake --preset ios-vulkan -DCMAKE_MAKE_PROGRAM="$NINJA_BIN"
+          set -o pipefail
+          cmake --preset ios-vulkan -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Compile Generals Zero Hour Engine
         run: |
-          cmake --build build/ios-vulkan --target z_generals --config RelWithDebInfo
+          set -o pipefail
+          cmake --build build/ios-vulkan --target z_generals --config RelWithDebInfo 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Package Unsigned iOS IPA
         run: |
+          set -o pipefail
           BUNDLE_ID="${{ github.event.inputs.bundle_id }}"
           if [ -z "$BUNDLE_ID" ]; then
             BUNDLE_ID="com.cnc.generalszh"
           fi
           echo "Packaging Generals Zero Hour IPA with bundle ID: $BUNDLE_ID"
-          GX_BUNDLE_ID="$BUNDLE_ID" ./scripts/build/ios/package-ios-zh.sh --dev --unsigned --ipa
+          GX_BUNDLE_ID="$BUNDLE_ID" ./scripts/build/ios/package-ios-zh.sh --dev --unsigned --ipa 2>&1 | tee -a "$RUNNER_TEMP/build.log"
           ls -lh build/GeneralsXZH-unsigned.ipa
+
+      # Logs need a signed-in viewer; annotations are readable on the public run page.
+      - name: Show build errors on the run page
+        if: failure()
+        run: |
+          LOG="$RUNNER_TEMP/build.log"
+          [ -f "$LOG" ] || { echo "::error::Failed before the configure step"; exit 0; }
+          grep -nE "error:|CMake Error|FAILED:|Undefined symbols|ld: " "$LOG" | cut -c1-400 | awk '!seen[$0]++' | head -8 | sed 's/^/::error::/'
+          printf '::error::%s\n' "$(tail -n 25 "$LOG" | cut -c1-300 | awk '{printf "%s%%0A", $0}')"
 
       - name: Upload Shell IPA Artifact
         uses: actions/upload-artifact@v7
