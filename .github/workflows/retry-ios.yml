@@ -1,0 +1,26 @@
+name: Retry iOS build when no Mac was available
+# GitHub cancels a job that waits 15 minutes for a Mac runner. Try again a limited
+# number of times, but only when no job got a machine: real build errors are left alone.
+on:
+  workflow_run:
+    workflows: ["Build Generals Zero Hour iOS IPA"]
+    types: [completed]
+permissions:
+  actions: write
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 10
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Retry if every job was dropped before its first step
+        run: |
+          started=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?filter=latest" --jq '[.jobs[] | select((.steps | length) > 0)] | length')
+          echo "Jobs that got a machine: $started"
+          if [ "$started" -gt 0 ]; then exit 0; fi
+          sleep 600
+          gh run rerun "$RUN_ID"

@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - main
-    paths-ignore: ['.github/workflows/runner-check.yml', 'docs/**']
+    paths-ignore: ['.github/workflows/retry-ios.yml', 'docs/**']
     tags:
       - 'v*'
 
@@ -15,12 +15,12 @@ permissions:
 jobs:
   build-ios-ipa:
     name: Build iOS IPA (${{ matrix.runner }})
-    # Same iOS arm64 output on both; two pools because arm64 runners are often out of capacity.
+    # Same iOS arm64 output on all; several pools because Mac runners are often out of capacity.
     # The first to finish publishes the release.
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-15, macos-15-intel, macos-26]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
 
