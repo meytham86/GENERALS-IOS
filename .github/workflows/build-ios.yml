@@ -13,8 +13,14 @@ permissions:
 
 jobs:
   build-ios-ipa:
-    name: Build iOS IPA (arm64)
-    runs-on: macos-15
+    name: Build iOS IPA (${{ matrix.runner }})
+    # Same iOS arm64 output on both; two pools because arm64 runners are often out of capacity.
+    # The first to finish publishes the release.
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
 
     steps:
@@ -81,7 +87,7 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ~/VulkanSDK
-          key: vulkan-sdk-macos-1.4.341.1
+          key: vulkan-sdk-macos-1.4.341.1-${{ runner.arch }}
 
       - name: Install LunarG Vulkan SDK
         if: steps.cache-vulkan-sdk.outputs.cache-hit != 'true'
@@ -166,7 +172,7 @@ jobs:
       - name: Upload Shell IPA Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: GeneralsXZH-Shell-unsigned
+          name: GeneralsXZH-Shell-unsigned-${{ matrix.runner }}
           path: build/GeneralsXZH-unsigned.ipa
           retention-days: 7
 
@@ -175,7 +181,7 @@ jobs:
         run: |
           TAG="${{ github.ref_name }}"
           if [ "$TAG" = "main" ] || [ -z "$TAG" ]; then
-            TAG="v1.1-stick"
+            TAG="v1.1-stick.${{ github.run_number }}"
           fi
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
 
@@ -193,4 +199,4 @@ jobs:
             --title "Zero Hour iOS with camera stick (${{ env.RELEASE_TAG }})" \
             --notes-file /tmp/release_notes.md \
             build/GeneralsXZH-unsigned.ipa || \
-          gh release upload "${{ env.RELEASE_TAG }}" build/GeneralsXZH-unsigned.ipa --clobber
+          gh release view "${{ env.RELEASE_TAG }}"
