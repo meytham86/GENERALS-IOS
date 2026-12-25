@@ -106,6 +106,9 @@ public:
 	virtual void drawFillRect( Int startX, Int startY, Int width, Int height,
 														 UnsignedInt color ) override;
 
+	/// draw a filled ring (or a disc when innerRadius is 0) with smooth edges, in pixel coords
+	virtual void drawRing( Real centerX, Real centerY, Real innerRadius, Real outerRadius, UnsignedInt color ) override;
+
 	/// Draw a percentage of a rectangle, much like a clock (0 to x%)
 	virtual void drawRectClock(Int startX, Int startY, Int width, Int height, Int percent, UnsignedInt color) override;
 

@@ -30,6 +30,10 @@
 
 #pragma once
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+
 #include "Common/GameCommon.h"
 #include "Common/GameType.h"
 #include "Common/MessageStream.h"		// for GameMessageTranslator
@@ -598,10 +602,21 @@ private:
 	void drawSystemTime(Int &x, Int &y);
 	void drawGameTime();
 	void drawPlayerInfoList();
+
+public: // called by the touch input layer (SDL3GameEngine.cpp)
 #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
 	void drawMobileActionDock();
 	Bool handleMobileActionDockTouch(Int screenX, Int screenY, Bool isDown);
+
+	// On-screen camera stick, zoom buttons and show/hide button.
+	enum TouchStickEvent CPP_11(: Int) { TOUCH_STICK_DOWN, TOUCH_STICK_MOVE, TOUCH_STICK_UP, TOUCH_STICK_CANCEL };
+	void updateTouchStick();
+	void drawTouchStick();
+	void releaseTouchStick();
+	Bool handleTouchStick(TouchStickEvent event, uint64_t finger, Real x, Real y); ///< window points, returns TRUE when the touch is consumed
 #else
+	void updateTouchStick() {}
+	void drawTouchStick() {}
 	void drawMobileActionDock() {}
 	Bool handleMobileActionDockTouch(Int, Int, Bool) { return FALSE; }
 #endif

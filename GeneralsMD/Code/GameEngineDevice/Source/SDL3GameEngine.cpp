@@ -47,6 +47,7 @@
 #include "W3DDevice/GameClient/W3DWebBrowser.h"
 #include "StdDevice/Common/StdLocalFileSystem.h"
 #include "StdDevice/Common/StdBIGFileSystem.h"
+#include "Common/FramePacer.h"
 #include "Common/GlobalData.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
@@ -324,6 +325,25 @@ void handleTouchEvent(SDL3Mouse *mouse, SDL_Window *window, const SDL_Event &eve
 	const float px = event.tfinger.x * (float)winW;
 	const float py = event.tfinger.y * (float)winH;
 
+	// The camera stick owns its fingers from touch to lift, so the other hand can
+	// keep selecting and giving orders at the same time.
+	if (TheInGameUI) {
+		InGameUI::TouchStickEvent stickEvent = InGameUI::TOUCH_STICK_MOVE;
+		if (event.type == SDL_EVENT_FINGER_DOWN) {
+			stickEvent = InGameUI::TOUCH_STICK_DOWN;
+		} else if (event.type == SDL_EVENT_FINGER_UP) {
+			stickEvent = InGameUI::TOUCH_STICK_UP;
+		} else if (event.type == SDL_EVENT_FINGER_CANCELED) {
+			stickEvent = InGameUI::TOUCH_STICK_CANCEL;
+		}
+		if (TheInGameUI->handleTouchStick(stickEvent, (uint64_t)event.tfinger.fingerID, px, py)) {
+			if (event.type == SDL_EVENT_FINGER_DOWN) {
+				triggerHapticFeedback(0);
+			}
+			return;
+		}
+	}
+
 	switch (event.type) {
 	case SDL_EVENT_FINGER_DOWN:
 		// Check if touch hit the Mobile Action Dock
@@ -599,6 +619,9 @@ void resetTouchState(SDL3Mouse *mouse, SDL_Window *window)
 				                   s_touch.rotCursorX, s_touch.twoFingerDownY, SDL_BUTTON_MIDDLE);
 			}
 		}
+	}
+	if (TheInGameUI) {
+		TheInGameUI->releaseTouchStick();
 	}
 	s_touch = TouchState();
 	s_lastTapTicks = 0;

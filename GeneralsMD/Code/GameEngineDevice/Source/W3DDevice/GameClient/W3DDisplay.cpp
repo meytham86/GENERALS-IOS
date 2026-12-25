@@ -2534,6 +2534,51 @@ void W3DDisplay::drawFillRect( Int startX, Int startY, Int width, Int height,
 	}
 }
 
+// W3DDisplay::drawRing =======================================================
+/** One draw call per ring; edges fade out over about one pixel. */
+//=============================================================================
+void W3DDisplay::drawRing( Real centerX, Real centerY, Real innerRadius, Real outerRadius, UnsignedInt color )
+{
+	if (outerRadius <= 0.0f || outerRadius <= innerRadius)
+		return;
+
+	setup2DRenderState(nullptr, DRAW_IMAGE_ALPHA, FALSE);
+
+	constexpr const Int SEGMENTS = 64;
+	constexpr const Real FEATHER = 1.5f;
+	const UnsignedInt clear = color & 0x00FFFFFF;
+	const RectClass uv(0, 0, 1, 1);
+
+	const Vector2 center(centerX, centerY);
+	Vector2 dir(1.0f, 0.0f);
+	for (Int i = 1; i <= SEGMENTS; ++i)
+	{
+		const Real angle = (Real)i * (2.0f * PI / (Real)SEGMENTS);
+		const Vector2 next(cosf(angle), sinf(angle));
+
+		// Vertex order matches Add_Quad: inner edge first, then outer edge.
+		if (innerRadius > FEATHER)
+		{
+			m_2DRender->Add_Quad_HGradient(
+				center + dir * (innerRadius - FEATHER), center + next * (innerRadius - FEATHER),
+				center + dir * innerRadius, center + next * innerRadius, uv, clear, color);
+		}
+		m_2DRender->Add_Quad(
+			center + dir * innerRadius, center + next * innerRadius,
+			center + dir * outerRadius, center + next * outerRadius, uv, color);
+		m_2DRender->Add_Quad_HGradient(
+			center + dir * outerRadius, center + next * outerRadius,
+			center + dir * (outerRadius + FEATHER), center + next * (outerRadius + FEATHER), uv, color, clear);
+
+		dir = next;
+	}
+
+	if (!m_isBatching)
+	{
+		m_2DRender->Render();
+	}
+}
+
 void W3DDisplay::drawRectClock(Int startX, Int startY, Int width, Int height, Int percent, UnsignedInt color)
 {
 	// sanity

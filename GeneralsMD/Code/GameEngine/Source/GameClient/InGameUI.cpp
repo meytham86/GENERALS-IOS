@@ -40,6 +40,7 @@
 #include "Common/GameUtility.h"
 #include "Common/MessageStream.h"
 #include "Common/NameKeyGenerator.h"
+#include "Common/OptionPreferences.h"
 #include "Common/PerfTimer.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -74,6 +75,7 @@
 #include "GameClient/WindowLayout.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/SelectionXlat.h"
+#include "GameClient/TouchStick.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/GlobalLanguage.h"
 
@@ -2248,6 +2250,7 @@ void InGameUI::update()
 		}
 	}
 
+	updateTouchStick();
 
 }
 
@@ -3886,6 +3889,7 @@ void InGameUI::postWindowDraw()
 	if (TheGameLogic->isInGame() && !TheGameLogic->isInShellGame())
 	{
 		drawMobileActionDock();
+		drawTouchStick();
 	}
 #endif
 
@@ -6487,6 +6491,10 @@ namespace {
 		Int actionType; // 0 = toggle, 1 = ALL, 2 = STOP, 3 = SCAT, 4 = RADR, 5 = HOME, 6-9 = G1-G4
 	};
 
+	// Off: the dock is laid out in raw pixels (tiny on 3x screens) and shares the
+	// left column with the camera stick.
+	constexpr const Bool ENABLE_MOBILE_ACTION_DOCK = FALSE;
+
 	static bool s_dockExpanded = false;
 	static Int s_highlightedButton = -1;
 	static UnsignedInt s_buttonDownTime = 0;
@@ -6509,7 +6517,7 @@ namespace {
 
 void InGameUI::drawMobileActionDock()
 {
-	if (!TheDisplay || !TheWindowManager || !TheDisplayStringManager)
+	if (!ENABLE_MOBILE_ACTION_DOCK || !TheDisplay || !TheWindowManager || !TheDisplayStringManager)
 		return;
 
 	const Int btnW = 44;
@@ -6558,7 +6566,7 @@ void InGameUI::drawMobileActionDock()
 
 		// Border: subtle blue neon
 		Color borderColor = isHighlighted ? GameMakeColor(120, 200, 255, 255) : GameMakeColor(70, 130, 200, 210);
-		TheDisplay->drawRect(bx, by, btnW, btnH, 1, borderColor);
+		TheDisplay->drawOpenRect(bx, by, btnW, btnH, 1.0f, borderColor);
 
 		// Centered label text
 		if (s_dockStrings[i])
@@ -6577,7 +6585,7 @@ void InGameUI::drawMobileActionDock()
 
 Bool InGameUI::handleMobileActionDockTouch(Int screenX, Int screenY, Bool isDown)
 {
-	if (!TheGameLogic || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
+	if (!ENABLE_MOBILE_ACTION_DOCK || !TheGameLogic || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
 		return FALSE;
 
 	const Int btnW = 44;
@@ -6651,5 +6659,179 @@ Bool InGameUI::handleMobileActionDockTouch(Int screenX, Int screenY, Bool isDown
 		s_highlightedButton = -1;
 	}
 	return FALSE;
+}
+//-------------------------------------------------------------------------------------------------
+// On-screen camera stick
+//-------------------------------------------------------------------------------------------------
+namespace {
+	TouchStick s_touchStick;
+	Bool s_touchStickLoaded = FALSE;
+
+	constexpr const Real TOUCH_STICK_ALPHA = 0.35f;        // at rest
+	constexpr const Real TOUCH_STICK_ALPHA_HELD = 0.65f;   // while a finger is on it
+	constexpr const Real TOUCH_STICK_ZOOM_SPEED = 0.6f;    // relative to the keyboard zoom
+
+	Color touchStickColor(Int shade, Real alpha)
+	{
+		return GameMakeColor(shade, shade, shade, (UnsignedByte)(alpha * 255.0f));
+	}
+
+	Bool isTouchStickUsable()
+	{
+		return TheDisplay && TheSDL3Window && TheTacticalView && TheInGameUI && TheGameLogic
+			&& TheGameLogic->isInGame() && !TheGameLogic->isInShellGame()
+			&& !TheGameLogic->isLoadingMap() && !TheGameLogic->isGamePaused()
+			&& TheInGameUI->getInputEnabled() && !TheInGameUI->isQuitMenuVisible();
+	}
+
+	// Lays the controls out in window points and returns display pixels per point.
+	Real layoutTouchStick()
+	{
+		int winW = 0, winH = 0;
+		SDL_GetWindowSize(TheSDL3Window, &winW, &winH);
+		if (winW <= 0 || winH <= 0)
+			return 0.0f;
+
+		Real insetLeft = 0.0f, insetRight = 0.0f;
+		SDL_Rect safe;
+		if (SDL_GetWindowSafeArea(TheSDL3Window, &safe) && safe.w > 0)
+		{
+			insetLeft = (Real)safe.x;
+			insetRight = (Real)(winW - (safe.x + safe.w));
+		}
+
+		if (!s_touchStickLoaded)
+		{
+			OptionPreferences pref;
+			const Int size = pref.getInt("TouchStickSize", TouchStick::SIZE_MEDIUM);
+			s_touchStick.size = (size >= 0 && size < TouchStick::SIZE_COUNT) ? size : TouchStick::SIZE_MEDIUM;
+			s_touchStick.shown = pref.getBool("TouchStickShown", TRUE);
+			s_touchStickLoaded = TRUE;
+		}
+
+		s_touchStick.setLayout((Real)winW, (Real)winH, insetLeft, insetRight);
+		return (Real)TheDisplay->getHeight() / (Real)winH;
+	}
+}
+
+void InGameUI::releaseTouchStick()
+{
+	s_touchStick.releaseAll();
+}
+
+Bool InGameUI::handleTouchStick(TouchStickEvent event, uint64_t finger, Real x, Real y)
+{
+	switch (event)
+	{
+		case TOUCH_STICK_DOWN:
+			if (!isTouchStickUsable() || layoutTouchStick() <= 0.0f)
+				return FALSE;
+			return s_touchStick.fingerDown(finger, x, y, timeGetTime()) != TouchStick::NONE;
+		case TOUCH_STICK_MOVE:
+			return s_touchStick.fingerMove(finger, x, y);
+		case TOUCH_STICK_UP:
+			return s_touchStick.fingerUp(finger, false);
+		case TOUCH_STICK_CANCEL:
+			return s_touchStick.fingerUp(finger, true);
+	}
+	return FALSE;
+}
+
+void InGameUI::updateTouchStick()
+{
+	if (!isTouchStickUsable())
+	{
+		s_touchStick.releaseAll();
+		return;
+	}
+
+	const UnsignedInt now = timeGetTime();
+	s_touchStick.update(now);
+
+	if (s_touchStick.dirty)
+	{
+		s_touchStick.dirty = false;
+		OptionPreferences pref;
+		pref.setInt("TouchStickSize", s_touchStick.size);
+		pref.setBool("TouchStickShown", s_touchStick.shown);
+		pref.write();
+	}
+
+	const Real fpsRatio = TheFramePacer->getBaseOverUpdateFpsRatio();
+
+	Real sx, sy;
+	s_touchStick.scroll(sx, sy);
+	if (sx != 0.0f || sy != 0.0f)
+	{
+		// Full deflection matches the keyboard scroll speed, so the Scroll Speed
+		// option applies here too. 200 is SCROLL_AMT in LookAtXlat.cpp.
+		const Real speed = 200.0f * fpsRatio * TheGlobalData->m_keyboardScrollFactor;
+		Coord2D offset;
+		offset.x = sx * speed * TheGlobalData->m_horizontalScrollSpeedFactor;
+		offset.y = sy * speed * TheGlobalData->m_verticalScrollSpeedFactor;
+		TheTacticalView->userScrollBy(&offset);
+	}
+
+	const Int zoom = s_touchStick.zoom(now);
+	if (zoom != 0)
+	{
+		TheTacticalView->userZoom(-(Real)zoom * (Real)View::ZoomHeightPerSecond * TOUCH_STICK_ZOOM_SPEED * fpsRatio);
+	}
+}
+
+void InGameUI::drawTouchStick()
+{
+	if (!isTouchStickUsable())
+		return;
+	const Real scale = layoutTouchStick();
+	if (scale <= 0.0f)
+		return;
+
+	const TouchStickLayout &layout = s_touchStick.layout();
+	const Real line = 2.0f * scale;
+
+	// Show/hide button: a small ring, with a dot while the stick is visible.
+	{
+		const TouchStickCircle &c = layout.toggle;
+		const Real alpha = s_touchStick.held(TouchStick::TOGGLE) ? TOUCH_STICK_ALPHA_HELD : TOUCH_STICK_ALPHA;
+		TheDisplay->drawRing(c.x * scale, c.y * scale, 0.0f, c.r * scale - line, touchStickColor(16, alpha));
+		TheDisplay->drawRing(c.x * scale, c.y * scale, c.r * scale - line, c.r * scale, touchStickColor(255, alpha));
+		if (s_touchStick.shown)
+			TheDisplay->drawRing(c.x * scale, c.y * scale, 0.0f, c.r * scale * 0.35f, touchStickColor(255, alpha));
+	}
+
+	if (!s_touchStick.shown)
+		return;
+
+	// Stick
+	{
+		const TouchStickCircle &c = layout.stick;
+		const Real alpha = s_touchStick.held(TouchStick::STICK) ? TOUCH_STICK_ALPHA_HELD : TOUCH_STICK_ALPHA;
+		const Real travel = c.r * TouchStick::KNOB_TRAVEL;
+		TheDisplay->drawRing(c.x * scale, c.y * scale, 0.0f, c.r * scale - line, touchStickColor(16, alpha));
+		TheDisplay->drawRing(c.x * scale, c.y * scale, c.r * scale - line, c.r * scale, touchStickColor(255, alpha));
+		TheDisplay->drawRing((c.x + s_touchStick.knobX() * travel) * scale, (c.y + s_touchStick.knobY() * travel) * scale,
+			0.0f, c.r * 0.42f * scale, touchStickColor(255, alpha));
+	}
+
+	// Zoom buttons
+	for (Int i = 0; i < 2; ++i)
+	{
+		const Bool isIn = (i == 0);
+		const TouchStickCircle &c = isIn ? layout.zoomIn : layout.zoomOut;
+		const Real alpha = s_touchStick.held(isIn ? TouchStick::ZOOM_IN : TouchStick::ZOOM_OUT) ? TOUCH_STICK_ALPHA_HELD : TOUCH_STICK_ALPHA;
+		TheDisplay->drawRing(c.x * scale, c.y * scale, 0.0f, c.r * scale - line, touchStickColor(16, alpha));
+		TheDisplay->drawRing(c.x * scale, c.y * scale, c.r * scale - line, c.r * scale, touchStickColor(255, alpha));
+
+		const Int cx = REAL_TO_INT(c.x * scale), cy = REAL_TO_INT(c.y * scale);
+		const Int arm = REAL_TO_INT(c.r * 0.45f * scale), half = REAL_TO_INT(1.25f * scale);
+		const Color mark = touchStickColor(255, min(1.0f, alpha + 0.25f));
+		TheDisplay->drawFillRect(cx - arm, cy - half, arm * 2, half * 2, mark);
+		if (isIn)
+		{
+			TheDisplay->drawFillRect(cx - half, cy - arm, half * 2, arm - half, mark);
+			TheDisplay->drawFillRect(cx - half, cy + half, half * 2, arm - half, mark);
+		}
+	}
 }
 #endif

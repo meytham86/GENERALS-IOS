@@ -211,6 +211,7 @@ set(GAMEENGINE_SRC
 #    Include/GameClient/RayEffect.h
 #    Include/GameClient/SelectionInfo.h
     Include/GameClient/SelectionXlat.h
+    Include/GameClient/TouchStick.h
     Include/GameClient/Shadow.h
     Include/GameClient/Shell.h
     Include/GameClient/ShellHooks.h

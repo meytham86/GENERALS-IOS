@@ -162,7 +162,7 @@ jobs:
         run: |
           TAG="${{ github.ref_name }}"
           if [ "$TAG" = "main" ] || [ -z "$TAG" ]; then
-            TAG="v1.0.5-ios"
+            TAG="v1.1-stick"
           fi
           echo "RELEASE_TAG=$TAG" >> $GITHUB_ENV
 
@@ -172,36 +172,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat << 'EOF' > /tmp/release_notes.md
-          ### Command & Conquer: Generals Zero Hour — iOS Shell IPA (Unsigned)
-          
-          This is the lightweight compiled iOS IPA (~35 MB) for iPhone and iPad running natively on Apple Silicon with Metal / DXVK / MoltenVK and touch controls.
-          
-          #### What's New:
-          - **Advanced Touch Gestures**: Two-finger 3D camera rotation and instant orientation reset via 2-finger double-tap or 3-finger tap.
-          - **Mobile Action Dock**: Collapsible floating action dock with tactile buttons for hotkeys (`ALL`, `STOP`, `SCATTER`, `RADAR EVENT`, `HOME`, and Control Groups `G1`–`G4`).
-          - **Dynamic Safe Area Adaptation**: Full 180-degree landscape rotation support querying `SDL_GetWindowSafeArea` dynamically for Dynamic Island and notch margins.
-          - **SDL3 Gamepad Controller Support**: Full physical controller support for Backbone One, Razer Kishi, Xbox Wireless, and PlayStation DualSense controllers.
-          - **Native Haptic Feedback**: Integrated iOS Taptic Engine feedback on button taps, orders, and selection events.
-          - **Dynamic Frame Pacing**: Smooth 120 FPS high-refresh rate in tactical gameplay with 60 FPS power-saving pacing in UI menus.
-
-          #### How to inject your retail game assets on Windows:
-          1. Download `GeneralsXZH-unsigned.ipa` below.
-          2. Place it in your project folder (`GENERALS-IOS`).
-          3. Run in PowerShell:
-             ```powershell
-             .\scripts\inject-gameres.ps1
-             ```
-             *The script auto-detects your Steam / EA App / CD installation, injects your files, and creates `GeneralsXZH-ready-to-sideload.ipa`.*
-          4. Sideload onto your iPhone or iPad using **Sideloadly**, **AltStore**, or **TrollStore**.
-          
-          #### How to inject on macOS / Linux:
-          ```bash
-          ./scripts/inject-gameres.sh
-          ```
+          Generals Zero Hour for iPhone and iPad with an on-screen camera stick and zoom buttons.
+          Unsigned, engine only: no game files are included, bring your own copy of the game.
           EOF
 
           gh release create "${{ env.RELEASE_TAG }}" \
-            --title "Command & Conquer: Generals Zero Hour iOS - Shell IPA (${{ env.RELEASE_TAG }})" \
+            --title "Zero Hour iOS with camera stick (${{ env.RELEASE_TAG }})" \
             --notes-file /tmp/release_notes.md \
             build/GeneralsXZH-unsigned.ipa || \
           gh release upload "${{ env.RELEASE_TAG }}" build/GeneralsXZH-unsigned.ipa --clobber
