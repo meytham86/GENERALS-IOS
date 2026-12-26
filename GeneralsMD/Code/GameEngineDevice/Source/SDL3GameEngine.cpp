@@ -159,56 +159,11 @@ static bool SDLCALL iosLifecycleWatcher(void *userdata, SDL_Event *event)
 //   3 finger tap          -> middle button click (reset camera pitch, angle, and zoom) + haptic
 // ---------------------------------------------------------------------------
 #if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
-#if defined(__has_include)
-#if __has_include(<objc/runtime.h>) && __has_include(<objc/message.h>)
-#include <objc/runtime.h>
-#include <objc/message.h>
-#define HAS_OBJC_RUNTIME 1
-#endif
-#endif
-
-#ifndef HAS_OBJC_RUNTIME
-typedef void* id;
-typedef const void* SEL;
-typedef void* Class;
-extern "C" Class objc_getClass(const char *name);
-extern "C" SEL sel_registerName(const char *str);
-extern "C" id objc_msgSend(id self, SEL op, ...);
-#endif
-
-// GeneralsX @feature msudario 17/10/2026 Native Taptic Engine feedback on iOS
-inline void triggerHapticFeedback(int style = 0) // 0: light, 1: medium, 2: heavy
-{
-	Class feedbackClass = objc_getClass("UIImpactFeedbackGenerator");
-	if (!feedbackClass) {
-		return;
-	}
-	SEL allocSel = sel_registerName("alloc");
-	SEL initSel = sel_registerName("initWithStyle:");
-	SEL impactSel = sel_registerName("impactOccurred");
-	SEL releaseSel = sel_registerName("release");
-
-	typedef id (*AllocFn)(id, SEL);
-	typedef id (*InitFn)(id, SEL, long);
-	typedef void (*ImpactFn)(id, SEL);
-	typedef void (*ReleaseFn)(id, SEL);
-
-	AllocFn allocFn = (AllocFn)objc_msgSend;
-	InitFn initFn = (InitFn)objc_msgSend;
-	ImpactFn impactFn = (ImpactFn)objc_msgSend;
-	ReleaseFn releaseFn = (ReleaseFn)objc_msgSend;
-
-	id generator = allocFn((id)feedbackClass, allocSel);
-	if (generator) {
-		generator = initFn(generator, initSel, (long)style);
-		if (generator) {
-			impactFn(generator, impactSel);
-			releaseFn(generator, releaseSel);
-		}
-	}
-}
+// GeneralsX @bugfix 26/12/2026 Lives in its own file: the Objective-C runtime and the
+// Windows compatibility headers both define BOOL, with different types.
+extern void triggerHapticFeedback(int style = 0); // 0: light, 1: medium, 2: heavy
 #else
-inline void triggerHapticFeedback(int) {}
+inline void triggerHapticFeedback(int = 0) {}
 #endif
 
 namespace {

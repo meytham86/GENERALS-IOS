@@ -206,6 +206,7 @@ else()
         Source/SDL3GameEngine.cpp
         Source/SDL3Device/GameClient/SDL3Mouse.cpp
         Source/SDL3Device/GameClient/SDL3Keyboard.cpp
+        Source/SDL3Device/IOSHaptics.cpp
         Source/VideoDevice/BinkVideoPlayerStub.cpp
     )
 
@@ -235,6 +236,9 @@ target_precompile_headers(z_gameenginedevice PRIVATE
     [["WWCommon.h"]]
     [["PchCompat.h"]] # TheSuperHackers @build 08/02/2026 Platform-safe windows.h wrapper
 )
+
+# Objective-C runtime headers clash with the Windows types in the precompiled header.
+set_source_files_properties(Source/SDL3Device/IOSHaptics.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 target_link_libraries(z_gameenginedevice PRIVATE
     corei_gameenginedevice_private
