@@ -22,7 +22,7 @@ jobs:
       matrix:
         runner: [macos-15, macos-15-intel, macos-26]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
+    timeout-minutes: 300
 
     steps:
       - name: Checkout Code
@@ -120,6 +120,13 @@ jobs:
           echo "Vulkan SDK located at: $SDK_DIR"
           ls -la "$SDK_DIR/lib" || true
 
+      - name: Restore built vcpkg packages
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/vcpkg-bincache
+          key: vcpkg-ios-${{ matrix.runner }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}-${{ github.run_id }}
+          restore-keys: vcpkg-ios-${{ matrix.runner }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}-
+
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
@@ -143,12 +150,24 @@ jobs:
           NINJA_BIN=$(which ninja || echo "/opt/homebrew/bin/ninja")
           echo "Using ninja at: $NINJA_BIN"
           set -o pipefail
+          mkdir -p ~/vcpkg-bincache
+          export VCPKG_BINARY_SOURCES="clear;files,$HOME/vcpkg-bincache,readwrite"
+          for try in 1 2; do
+            cmake --preset ios-vulkan --fresh -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" 2>&1 | tee -a "$RUNNER_TEMP/build.log" && exit 0
+            sleep 30
+          done
           cmake --preset ios-vulkan -DCMAKE_MAKE_PROGRAM="$NINJA_BIN" 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+
+      - name: Save built vcpkg packages
+        uses: actions/cache/save@v5
+        with:
+          path: ~/vcpkg-bincache
+          key: vcpkg-ios-${{ matrix.runner }}-${{ hashFiles('vcpkg.json', 'cmake/triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Compile Generals Zero Hour Engine
         run: |
           set -o pipefail
-          cmake --build build/ios-vulkan --target z_generals --config RelWithDebInfo 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+          cmake --build build/ios-vulkan --target z_generals --config RelWithDebInfo -- -k 0 2>&1 | tee -a "$RUNNER_TEMP/build.log"
 
       - name: Package Unsigned iOS IPA
         run: |
@@ -167,7 +186,7 @@ jobs:
         run: |
           LOG="$RUNNER_TEMP/build.log"
           [ -f "$LOG" ] || { echo "::error::Failed before the configure step"; exit 0; }
-          grep -nE "error:|CMake Error|FAILED:|Undefined symbols|ld: " "$LOG" | cut -c1-400 | awk '!seen[$0]++' | head -8 | sed 's/^/::error::/'
+          grep -nE " error: |^CMake Error|^Undefined symbols|^ld: " "$LOG" | cut -c1-400 | awk '!seen[$0]++' | head -8 | sed 's/^/::error::/'
           printf '::error::%s\n' "$(tail -n 25 "$LOG" | cut -c1-300 | awk '{printf "%s%%0A", $0}')"
 
       - name: Upload Shell IPA Artifact
